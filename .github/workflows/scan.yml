@@ -44,11 +44,10 @@ jobs:
           echo "scan=no" >> "$GITHUB_OUTPUT"
           echo "::notice::$LANG_NAME: nothing changed, using the base commit's scan $id"
       - if: steps.decide.outputs.scan == 'yes'
-        uses: github/codeql-action/init@v4
-        with: { languages: '${{ matrix.language }}', build-mode: none }
+        run: python3 .github/scan.py '${{ matrix.language }}' "$RUNNER_TEMP/new.sarif"
       - if: steps.decide.outputs.scan == 'yes'
-        uses: github/codeql-action/analyze@v4
-        with: { category: '/language:${{ matrix.language }}' }
+        uses: github/codeql-action/upload-sarif@v4
+        with: { sarif_file: '${{ runner.temp }}/new.sarif', category: '/language:${{ matrix.language }}' }
       # The "noreuse" branches show what GitHub says when the result is simply missing.
       - if: steps.decide.outputs.scan == 'no' && !contains(github.head_ref, 'noreuse')
         uses: github/codeql-action/upload-sarif@v4
