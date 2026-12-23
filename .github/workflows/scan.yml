@@ -1,0 +1,71 @@
+name: Scan test
+on:
+  push:
+    branches: [claude/scan-base]
+  pull_request:
+    branches: [claude/scan-base]
+permissions:
+  contents: read
+  actions: read
+  security-events: write
+jobs:
+  analyze:
+    name: Analyze (${{ matrix.language }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { language: javascript-typescript, files: '\.([mc]?[jt]sx?|vue|html)$|(^|/)package(-lock)?\.json$' }
+          - { language: python, files: '\.pyi?$|(^|/)(requirements[^/]*\.txt|pyproject\.toml|[^/]*\.lock)$' }
+    steps:
+      - uses: actions/checkout@v5
+        with: { fetch-depth: 2 }
+      - id: decide
+        name: Decide whether this language has to be scanned
+        env:
+          GH_TOKEN: ${{ github.token }}
+          LANG_NAME: ${{ matrix.language }}
+          FILES: ${{ matrix.files }}
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          scan() { echo "scan=yes" >> "$GITHUB_OUTPUT"; echo "::notice::$LANG_NAME: scanning, $1"; exit 0; }
+          [ "$GITHUB_EVENT_NAME" = pull_request ] || scan "not a pull request"
+          base=$(git rev-parse HEAD^1)
+          changed=$(git diff --name-only --no-renames "$base" HEAD)
+          echo "$changed"
+          if grep -qE '^\.github/|codeql' <<< "$changed"; then scan "the scan setup changed"; fi
+          if grep -qE "$FILES" <<< "$changed"; then scan "$LANG_NAME files changed"; fi
+          id=$(gh api "repos/$GITHUB_REPOSITORY/code-scanning/analyses?ref=refs/heads/$BASE_REF&per_page=100" | jq -r --arg s "$base" --arg c "/language:$LANG_NAME" '[.[] | select(.commit_sha==$s and .category==$c and .error=="")][0].id // empty')
+          [ -n "$id" ] || scan "the base commit has no finished scan"
+          gh api "repos/$GITHUB_REPOSITORY/code-scanning/analyses/$id" -H 'Accept: application/sarif+json' > "$RUNNER_TEMP/base.sarif" || scan "could not read the base scan"
+          jq -c '[.runs[] | {tool: .tool.driver.semanticVersion, id: .automationDetails.id, results: (.results | length)}]' "$RUNNER_TEMP/base.sarif"
+          echo "scan=no" >> "$GITHUB_OUTPUT"
+          echo "::notice::$LANG_NAME: nothing changed, using the base commit's scan $id"
+      - if: steps.decide.outputs.scan == 'yes'
+        uses: github/codeql-action/init@v4
+        with: { languages: '${{ matrix.language }}', build-mode: none }
+      - if: steps.decide.outputs.scan == 'yes'
+        uses: github/codeql-action/analyze@v4
+        with: { category: '/language:${{ matrix.language }}' }
+      # The "noreuse" branches show what GitHub says when the result is simply missing.
+      - if: steps.decide.outputs.scan == 'no' && !contains(github.head_ref, 'noreuse')
+        uses: github/codeql-action/upload-sarif@v4
+        with: { sarif_file: '${{ runner.temp }}/base.sarif', category: '/language:${{ matrix.language }}' }
+  report:
+    needs: analyze
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          sleep 20
+          for ref in refs/heads/claude/scan-base ${PR:+refs/pull/$PR/merge}; do
+            echo "ALERTS $ref"
+            gh api "repos/$GITHUB_REPOSITORY/code-scanning/alerts?ref=$ref&per_page=100" | jq -r '.[] | [.number, .rule.id, .most_recent_instance.location.path, .state, .most_recent_instance.state, .most_recent_instance.category] | @tsv'
+            echo "ANALYSES $ref"
+            gh api "repos/$GITHUB_REPOSITORY/code-scanning/analyses?ref=$ref&per_page=20" | jq -r '.[] | [.id, .commit_sha[0:7], .category, .results_count, .tool.version, .error, .warning] | @tsv'
+          done
