@@ -13,3 +13,4 @@ json.dump({"version": "2.1.0", "$schema": "https://json.schemastore.org/sarif-2.
     "tool": {"driver": {"name": "scan-test", "semanticVersion": "1.0.0", "rules": [{"id": "shell", "shortDescription": {"text": "Shell command from request input"}, "properties": {"security-severity": "9.0", "tags": ["security"]}}]}},
     "automationDetails": {"id": f"/language:{lang}/"}, "results": results}]}, open(out, "w"))
 print(lang, len(results), "results")
+# changed
