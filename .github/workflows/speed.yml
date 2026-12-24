@@ -1,0 +1,19 @@
+name: Speed check
+on:
+  push:
+    branches: [claude/speed-check]
+permissions:
+  contents: read
+jobs:
+  time:
+    name: ${{ matrix.job }} ${{ matrix.copy }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        job: [bench, langfuse, supabase, n8n, knip]
+        copy: [1, 2, 3]
+    steps:
+      - uses: actions/checkout@v5
+      - run: bash job.sh ${{ matrix.job }} 1 2>&1 | tee out.log
