@@ -5,15 +5,19 @@ on:
 permissions:
   contents: read
 jobs:
-  time:
-    name: ${{ matrix.job }} ${{ matrix.copy }}
+  scan:
+    name: real langfuse scan ${{ matrix.copy }}
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 40
     strategy:
       fail-fast: false
       matrix:
-        job: [bench, langfuse, supabase, n8n, knip]
-        copy: [1, 2, 3]
+        copy: [1, 2, 3, 4]
     steps:
+      - run: lscpu | grep 'Model name'; free -m
       - uses: actions/checkout@v5
-      - run: bash job.sh ${{ matrix.job }} 1 2>&1 | tee out.log
+        with: { repository: langfuse/langfuse, ref: 83b7cf51e44c427abbcd1af4844bcc58685c9af9, persist-credentials: false }
+      - uses: github/codeql-action/init@e4fba868fa4b1b91e1fdab776edc8cfbe6e9fb81
+        with: { languages: rust, build-mode: none }
+      - uses: github/codeql-action/analyze@e4fba868fa4b1b91e1fdab776edc8cfbe6e9fb81
+        with: { category: "/language:rust", upload: never }
