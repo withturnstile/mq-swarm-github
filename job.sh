@@ -23,5 +23,7 @@ n8n|knip) node_ 26.13.0; t clone "$(declare -f get); get n8n-io/n8n 21b2c0a0e0bf
  if [ $J = knip ]; then for i in $(seq $R); do t knip 'corepack pnpm knip'; done; else
  NODE_OPTIONS=--max-old-space-size=6144 t build 'corepack pnpm turbo run build --filter=n8n... --concurrency=3'; cd packages/cli; export NODE_OPTIONS=--max-old-space-size=7168 COVERAGE_ENABLED=true
  for i in $(seq $R); do find ../.. -name .vitest-cache -maxdepth 6 -prune -exec rm -rf {} + 2>/dev/null; rm -rf coverage; t cli1 'corepack pnpm run test:unit --shard=1/2 --maxWorkers=100%'; sed 's/\x1b\[[0-9;]*m//g' /tmp/cli1.log | grep -E 'Test Files|  Tests|Duration' | tail -3; done; fi;;
+story) node_ 24.22.1; t clone "$(declare -f get); get langfuse/langfuse 83b7cf51e44c427abbcd1af4844bcc58685c9af9 lf"; cd lf; corepack enable; export NODE_ENV=test; t install 'pnpm install'; cp .env.dev.example .env
+ t prisma 'pnpm --filter=shared run db:generate'; for i in $(seq $R); do rm -rf web/node_modules/.cache web/storybook-static; t story 'pnpm --filter web run build-storybook'; tail -3 /tmp/story.log | cut -c1-200; done;;
 esac
 echo ALLDONE
